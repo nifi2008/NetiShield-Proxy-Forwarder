@@ -70,35 +70,34 @@ async def main() -> None:
         return
 
     messages = await client.get_messages(source, min_id=last_id, reverse=True, limit=100)
-    if not messages:
-        log.info("No new source posts.")
-        return
+    try:
+        if not messages:
+            log.info("No new source posts.")
+            return
 
-    for msg in messages:
-        if not msg.message:
-            log.info("Skipping unsupported media-only post %s", msg.id)
-            save_last_id(msg.id)
-            continue
+        for msg in messages:
+            if not msg.message:
+                log.info("Skipping unsupported media-only post %s", msg.id)
+                save_last_id(msg.id)
+                continue
 
-        updated_text = replace_source_tag(msg.message)
-        try:
-            await client.send_message(
-                destination,
-                updated_text,
-                buttons=msg.buttons,
-                link_preview=bool(msg.web_preview),
-                parse_mode=None,
-            )
-            save_last_id(msg.id)
-            log.info("Forwarded source message %s.", msg.id)
-        except Exception:
-            log.exception("Could not forward source message %s; cursor was not advanced.", msg.id)
-            raise
+            updated_text = replace_source_tag(msg.message)
+            try:
+                await client.send_message(
+                    destination,
+                    updated_text,
+                    buttons=msg.buttons,
+                    link_preview=bool(msg.web_preview),
+                    parse_mode=None,
+                )
+                save_last_id(msg.id)
+                log.info("Forwarded source message %s.", msg.id)
+            except Exception:
+                log.exception("Could not forward source message %s; cursor was not advanced.", msg.id)
+                raise
+    finally:
+        await client.disconnect()
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    finally:
-        if client.is_connected():
-            asyncio.run(client.disconnect())
+    asyncio.run(main())
