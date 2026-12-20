@@ -2,9 +2,10 @@ import asyncio
 import logging
 import os
 import re
+import requests
 from pathlib import Path
 
-from telethon import Button, TelegramClient
+from telethon import TelegramClient
 from telethon.sessions import StringSession
 
 logging.basicConfig(
@@ -18,6 +19,8 @@ API_HASH = os.environ["API_HASH"]
 SESSION_STRING = os.environ["SESSION_STRING"]
 SOURCE_CHANNEL = os.environ.get("SOURCE_CHANNEL", "@ProxyMTProto")
 DEST_CHANNEL = os.environ.get("DEST_CHANNEL", "@netishieldproxy")
+BOT_TOKEN = os.environ["BOT_TOKEN"]
+BOT_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 STATE_FILE = Path("data/last_message_id.txt")
 
 SOURCE_TAG = SOURCE_CHANNEL.lstrip("@")
@@ -31,6 +34,25 @@ LINK_PATTERN = re.compile(
 )
 
 client = TelegramClient(StringSession(SESSION_STRING), API_ID, API_HASH)
+
+
+def send_with_bot(text: str, buttons: list[list[dict]]) -> dict:
+    keyboard = buttons + [[{"text": "خرید اشتراک ویژه", "url": "https://t.me/netishieldconnectixbot"}]]
+    response = requests.post(
+        f"{BOT_API}/sendMessage",
+        json={
+            "chat_id": DEST_CHANNEL,
+            "text": text,
+            "disable_web_page_preview": False,
+            "reply_markup": {"inline_keyboard": keyboard},
+        },
+        timeout=30,
+    )
+    response.raise_for_status()
+    result = response.json()
+    if not result.get("ok"):
+        raise RuntimeError(f"Telegram Bot API error: {result}")
+    return result
 
 
 def replace_source_tag(text: str) -> str:
@@ -90,21 +112,17 @@ async def main() -> None:
                 continue
 
             updated_text = replace_source_tag(msg.message)
-            original_buttons = [
-                [button.button for button in row]
-                for row in (msg.buttons or [])
-            ]
-            original_buttons.append([
-                Button.url("خرید اشتراک ویژه", "https://t.me/netishieldconnectixbot")
-            ])
+            original_buttons = []
+            for row in (msg.buttons or []):
+                url_row = []
+                for button in row:
+                    url = getattr(button, "url", None)
+                    if url:
+                        url_row.append({"text": button.text, "url": url})
+                if url_row:
+                    original_buttons.append(url_row)
             try:
-                await client.send_message(
-                    destination,
-                    updated_text,
-                    buttons=original_buttons,
-                    link_preview=bool(msg.web_preview),
-                    parse_mode=None,
-                )
+                await asyncio.to_thread(send_with_bot, updated_text, original_buttons)
                 save_last_id(msg.id)
                 log.info("Forwarded source message %s.", msg.id)
             except Exception:
