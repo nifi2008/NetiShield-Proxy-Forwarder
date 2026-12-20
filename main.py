@@ -2,9 +2,10 @@ import asyncio
 import logging
 import os
 import re
-from telethon import TelegramClient, events
+from pathlib import Path
+
+from telethon import TelegramClient
 from telethon.sessions import StringSession
-from telethon.tl.types import MessageEntityTextUrl, MessageEntityUrl
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO").upper(),
@@ -17,8 +18,8 @@ API_HASH = os.environ["API_HASH"]
 SESSION_STRING = os.environ["SESSION_STRING"]
 SOURCE_CHANNEL = os.environ.get("SOURCE_CHANNEL", "@ProxyMTProto")
 DEST_CHANNEL = os.environ.get("DEST_CHANNEL", "@netishieldproxy")
+STATE_FILE = Path("data/last_message_id.txt")
 
-# Replace only the source channel identity, leaving the rest of each post intact.
 SOURCE_TAG = SOURCE_CHANNEL.lstrip("@")
 DEST_TAG = DEST_CHANNEL.lstrip("@")
 TAG_PATTERN = re.compile(
@@ -37,46 +38,67 @@ def replace_source_tag(text: str) -> str:
     return LINK_PATTERN.sub(f"https://t.me/{DEST_TAG}", text)
 
 
-def copy_entities_with_replaced_text(message, new_text):
-    # Telethon entity offsets are UTF-16 based. Reusing entities after a text
-    # length change can corrupt formatting, so let Telegram parse the text.
-    # This keeps the visible message content and avoids invalid offsets.
-    return None
+def read_last_id() -> int:
+    try:
+        return int(STATE_FILE.read_text(encoding="utf-8").strip())
+    except (FileNotFoundError, ValueError):
+        return 0
 
 
-@client.on(events.NewMessage(chats=SOURCE_CHANNEL))
-async def on_new_message(event):
-    msg = event.message
-    if not msg or not msg.message:
-        log.info("Skipped non-text post %s", getattr(msg, "id", "?"))
+def save_last_id(message_id: int) -> None:
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text(f"{message_id}\n", encoding="utf-8")
+
+
+async def main() -> None:
+    await client.connect()
+    if not await client.is_user_authorized():
+        raise RuntimeError(
+            "SESSION_STRING is not authorized. Generate a new session string and update GitHub Secrets."
+        )
+
+    source = await client.get_entity(SOURCE_CHANNEL)
+    destination = await client.get_entity(DEST_CHANNEL)
+    last_id = read_last_id()
+
+    # On the first run, establish a baseline instead of reposting the channel's history.
+    if last_id == 0:
+        latest = await client.get_messages(source, limit=1)
+        baseline = latest[0].id if latest else 0
+        save_last_id(baseline)
+        log.info("Initialized message cursor at %s; new posts will be forwarded on later runs.", baseline)
         return
 
-    new_text = replace_source_tag(msg.message)
-    buttons = msg.buttons  # Preserve URL buttons such as the original Connect button.
+    messages = await client.get_messages(source, min_id=last_id, reverse=True, limit=100)
+    if not messages:
+        log.info("No new source posts.")
+        return
 
-    try:
-        await client.send_message(
-            DEST_CHANNEL,
-            new_text,
-            buttons=buttons,
-            link_preview=bool(msg.web_preview),
-            parse_mode=None,
-        )
-        log.info("Published source message %s to %s", msg.id, DEST_CHANNEL)
-    except Exception:
-        log.exception("Failed to publish source message %s", msg.id)
+    for msg in messages:
+        if not msg.message:
+            log.info("Skipping unsupported media-only post %s", msg.id)
+            save_last_id(msg.id)
+            continue
 
-
-async def main():
-    await client.start()
-    me = await client.get_me()
-    source = await client.get_entity(SOURCE_CHANNEL)
-    dest = await client.get_entity(DEST_CHANNEL)
-    log.info("Signed in as %s", getattr(me, "username", None) or me.id)
-    log.info("Watching %s; publishing to %s", getattr(source, "title", SOURCE_CHANNEL),
-             getattr(dest, "title", DEST_CHANNEL))
-    await client.run_until_disconnected()
+        updated_text = replace_source_tag(msg.message)
+        try:
+            await client.send_message(
+                destination,
+                updated_text,
+                buttons=msg.buttons,
+                link_preview=bool(msg.web_preview),
+                parse_mode=None,
+            )
+            save_last_id(msg.id)
+            log.info("Forwarded source message %s.", msg.id)
+        except Exception:
+            log.exception("Could not forward source message %s; cursor was not advanced.", msg.id)
+            raise
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    finally:
+        if client.is_connected():
+            asyncio.run(client.disconnect())
