@@ -8,6 +8,11 @@ on:
         required: false
         type: boolean
         default: false
+      test_last_20:
+        description: "Forward the latest 20 source posts once for testing"
+        required: false
+        type: boolean
+        default: false
   schedule:
     - cron: "*/5 * * * *"
 
@@ -46,6 +51,7 @@ jobs:
           DEST_CHANNEL: "@netishieldproxy"
           LOG_LEVEL: INFO
           TEST_LAST_10: ${{ inputs.test_last_10 || false }}
+          TEST_LAST_20: ${{ inputs.test_last_20 || false }}
         run: python main.py
 
       - name: Save message cursor
