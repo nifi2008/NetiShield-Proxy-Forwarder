@@ -92,7 +92,7 @@ async def main() -> None:
                 await client.send_message(
                     destination,
                     updated_text,
-                    buttons=msg.buttons,
+                    buttons=msg.reply_markup,
                     link_preview=bool(msg.web_preview),
                     parse_mode=None,
                 )
