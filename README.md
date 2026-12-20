@@ -1,56 +1,57 @@
 # NetiShield Proxy Forwarder
 
-A small Telethon listener that watches new posts in a Telegram source channel, replaces the source channel tag with the destination channel tag, and republishes the text and URL buttons.
+GitHub Actions-based scheduled forwarder for new MTProto proxy posts.
 
-Configured defaults:
 - Source: [@ProxyMTProto](https://t.me/ProxyMTProto)
 - Destination: [@netishieldproxy](https://t.me/netishieldproxy)
+- Runs every 5 minutes, and can also be started manually from the Actions tab.
+- Replaces only the source channel tag/link and keeps the message text and URL buttons.
 
-## Important access requirements
+## One-time setup
 
-This project uses a Telegram MTProto **user session**, because Telegram bots do not receive posts from a channel unless they are added as administrators there. The Telegram account used to create the session must be able to read the public source channel and must be an administrator with permission to post in the destination channel.
+### 1. Telegram API credentials
 
-The code does not bypass private-channel access restrictions. Use it only with channels you are authorized to read and repost.
+Create API credentials at https://my.telegram.org.
 
-## Setup
+Generate a Telethon StringSession locally using:
 
-1. Create Telegram API credentials at https://my.telegram.org.
-2. On a trusted computer, install dependencies:
+```bash
+pip install -r requirements.txt
+python session_generator.py
+```
 
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   ```
+Use a Telegram account that can read the public source channel and is an administrator with permission to post in the destination channel. The session string is highly sensitive: it grants access to the Telegram account.
 
-3. Generate a session string locally:
+### 2. Add GitHub Actions secrets
 
-   ```bash
-   python session_generator.py
-   ```
+Open the repository:
 
-   Sign in with the Telegram account that can publish in the destination channel. Keep the printed session string secret. Anyone holding it may be able to access that Telegram account.
+**Settings → Secrets and variables → Actions → New repository secret**
 
-4. Copy `.env.example` to `.env` and fill in `API_ID`, `API_HASH`, and `SESSION_STRING`. Keep `.env` out of Git.
+Add these three secrets (names must match exactly):
 
-5. Run:
+| Secret name | Value |
+|---|---|
+| `API_ID` | Telegram API ID |
+| `API_HASH` | Telegram API Hash |
+| `SESSION_STRING` | StringSession printed by session_generator.py |
 
-   ```bash
-   set -a
-   . ./.env
-   set +a
-   python main.py
-   ```
+Do not put these values in source files or commit them to Git.
 
-## Behavior and limitations
+### 3. Start the workflow
 
-- Only new text posts are handled.
-- The source tag `@ProxyMTProto` is changed to `@netishieldproxy`; the rest of the text is retained.
-- Existing URL buttons are passed through, including a Connect button when present.
-- Media-only posts and albums are skipped in this initial version.
-- The process must stay running on a VPS or other always-on host. GitHub stores the source code; it is not a 24/7 hosting service.
-- Telegram may reject posting if the signed-in account lacks the necessary destination permissions.
+Open **Actions → NetiShield Proxy Forwarder → Run workflow**.
 
-## Security
+The first run initializes a cursor at the latest message in the source channel and does not repost old history. New posts are forwarded on later runs. After that, GitHub Actions runs the job approximately every five minutes.
 
-Never commit `SESSION_STRING`, `API_HASH`, bot tokens, or a real `.env` file. If a session string is exposed, revoke the session from Telegram's active sessions immediately.
+## Notes and limitations
+
+- GitHub Actions is not a continuously running server. Scheduled jobs can be delayed, and GitHub may disable scheduled workflows in inactive public repositories.
+- This workflow handles text posts and passes through existing URL buttons (including a Connect button). Media-only posts and albums are skipped.
+- The workflow saves the last processed source message ID in `data/last_message_id.txt` and commits cursor updates automatically.
+- The signed-in Telegram account must have permission to publish in the destination channel.
+- Use this only for content you are authorized to republish. It does not bypass Telegram access restrictions.
+
+## Troubleshooting
+
+If a workflow fails, open **Actions**, select the failed run, and inspect the **Forward new proxy posts** log. Common causes are missing or incorrect secrets, an expired/revoked Telegram session, or missing destination-channel posting permissions.
