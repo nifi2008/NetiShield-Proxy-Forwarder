@@ -80,7 +80,6 @@ async def main() -> None:
         )
 
     source = await client.get_entity(SOURCE_CHANNEL)
-    destination = await client.get_entity(DEST_CHANNEL)
     last_id = read_last_id()
 
     # On the first run, establish a baseline instead of reposting the channel's history.
