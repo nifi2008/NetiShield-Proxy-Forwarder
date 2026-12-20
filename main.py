@@ -69,9 +69,11 @@ async def main() -> None:
         log.info("Initialized message cursor at %s; new posts will be forwarded on later runs.", baseline)
         return
 
-    test_last_10 = os.getenv("TEST_LAST_10", "false").lower() == "true"
-    if test_last_10:
-        messages = list(reversed(await client.get_messages(source, limit=10)))
+    test_limit = 20 if os.getenv("TEST_LAST_20", "false").lower() == "true" else (
+        10 if os.getenv("TEST_LAST_10", "false").lower() == "true" else 0
+    )
+    if test_limit:
+        messages = list(reversed(await client.get_messages(source, limit=test_limit)))
         log.info("TEST MODE: forwarding the latest %s source posts.", len(messages))
     else:
         messages = await client.get_messages(source, min_id=last_id, reverse=True, limit=100)
