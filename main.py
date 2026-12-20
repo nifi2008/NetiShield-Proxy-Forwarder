@@ -69,7 +69,13 @@ async def main() -> None:
         log.info("Initialized message cursor at %s; new posts will be forwarded on later runs.", baseline)
         return
 
-    messages = await client.get_messages(source, min_id=last_id, reverse=True, limit=100)
+    test_last_10 = os.getenv("TEST_LAST_10", "false").lower() == "true"
+    if test_last_10:
+        messages = list(reversed(await client.get_messages(source, limit=10)))
+        log.info("TEST MODE: forwarding the latest %s source posts.", len(messages))
+    else:
+        messages = await client.get_messages(source, min_id=last_id, reverse=True, limit=100)
+
     try:
         if not messages:
             log.info("No new source posts.")
@@ -90,7 +96,8 @@ async def main() -> None:
                     link_preview=bool(msg.web_preview),
                     parse_mode=None,
                 )
-                save_last_id(msg.id)
+                if not test_last_10:
+                    save_last_id(msg.id)
                 log.info("Forwarded source message %s.", msg.id)
             except Exception:
                 log.exception("Could not forward source message %s; cursor was not advanced.", msg.id)
