@@ -4,7 +4,7 @@ import os
 import re
 from pathlib import Path
 
-from telethon import TelegramClient
+from telethon import Button, TelegramClient
 from telethon.sessions import StringSession
 
 logging.basicConfig(
@@ -88,11 +88,18 @@ async def main() -> None:
                 continue
 
             updated_text = replace_source_tag(msg.message)
+            original_buttons = [
+                [button.button for button in row]
+                for row in (msg.buttons or [])
+            ]
+            original_buttons.append([
+                Button.url("خرید اشتراک ویژه", "https://t.me/netishieldconnectixbot")
+            ])
             try:
                 await client.send_message(
                     destination,
                     updated_text,
-                    buttons=msg.reply_markup,
+                    buttons=original_buttons,
                     link_preview=bool(msg.web_preview),
                     parse_mode=None,
                 )
