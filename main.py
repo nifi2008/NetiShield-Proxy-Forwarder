@@ -37,7 +37,11 @@ client = TelegramClient(StringSession(SESSION_STRING), API_ID, API_HASH)
 
 
 def send_with_bot(text: str, buttons: list[list[dict]]) -> dict:
-    keyboard = buttons + [[{"text": "خرید اشتراک ویژه", "url": "https://t.me/netishieldconnectixbot"}]]
+    keyboard = buttons + [[{
+        "text": "خرید اشتراک ویژه",
+        "url": "https://t.me/netishieldconnectixbot",
+        "style": "success",
+    }]]
     response = requests.post(
         f"{BOT_API}/sendMessage",
         json={
@@ -117,7 +121,11 @@ async def main() -> None:
                 for button in row:
                     url = getattr(button, "url", None)
                     if url:
-                        url_row.append({"text": button.text, "url": url})
+                        url_row.append({
+                            "text": button.text,
+                            "url": url,
+                            "style": "primary",
+                        })
                 if url_row:
                     original_buttons.append(url_row)
             try:
