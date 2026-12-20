@@ -96,8 +96,7 @@ async def main() -> None:
                     link_preview=bool(msg.web_preview),
                     parse_mode=None,
                 )
-                if not test_last_10:
-                    save_last_id(msg.id)
+                save_last_id(msg.id)
                 log.info("Forwarded source message %s.", msg.id)
             except Exception:
                 log.exception("Could not forward source message %s; cursor was not advanced.", msg.id)
